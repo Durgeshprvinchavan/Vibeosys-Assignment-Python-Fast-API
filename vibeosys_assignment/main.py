@@ -8,10 +8,10 @@ from sqlalchemy import Integer, String, Text, DateTime, create_engine
 from sqlalchemy.orm import declarative_base, sessionmaker, Session, Mapped, mapped_column
 from sqlalchemy.exc import IntegrityError
 
-# Keep main.py next to db.sqlite3
+
 DATABASE_URL = "sqlite:///./db.sqlite3"
 
-# ---------- SQLAlchemy setup ----------
+
 Base = declarative_base()
 engine = create_engine(
     DATABASE_URL,
@@ -19,24 +19,24 @@ engine = create_engine(
 )
 SessionLocal = sessionmaker(bind=engine, autocommit=False, autoflush=False)
 
-# ---------- SQLAlchemy model (mirrors Django 'products' table) ----------
+
 class Product(Base):
-    __tablename__ = "products"  # matches Django: class Meta: db_table = "products"
+    __tablename__ = "products"  
 
     product_id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
     name: Mapped[str] = mapped_column(String(255), nullable=False)
-    # Django choices: finished | semi-finished | raw
+    
     category: Mapped[str] = mapped_column(String(20), nullable=False)
     description: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     product_image: Mapped[Optional[str]] = mapped_column(String(2000), nullable=True)
     sku: Mapped[str] = mapped_column(String(100), unique=True, nullable=False)
-    # Django choices: mtr | mm | ltr | ml | cm
+    
     unit_of_measure: Mapped[str] = mapped_column(String(5), nullable=False)
     lead_time: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     created_date: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.utcnow)
     updated_date: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.utcnow)
 
-# ---------- Pydantic schemas ----------
+
 Category = Literal["finished", "semi-finished", "raw"]
 Unit = Literal["mtr", "mm", "ltr", "ml", "cm"]
 
@@ -53,7 +53,7 @@ class ProductOut(BaseModel):
     updated_date: datetime
 
     class Config:
-        from_attributes = True  # (Pydantic v2) enables ORM -> schema
+        from_attributes = True  
 
 class ProductCreate(BaseModel):
     name: str = Field(..., max_length=255)
@@ -73,7 +73,6 @@ class ProductUpdate(BaseModel):
     unit_of_measure: Optional[Unit] = None
     lead_time: Optional[int] = Field(None, ge=0, le=999)
 
-# ---------- FastAPI app ----------
 app = FastAPI(title="Vibeosys Products API (FastAPI)")
 
 def get_db():
@@ -87,7 +86,7 @@ def get_db():
 def health():
     return {"status": "ok", "service": "Vibeosys Products API (FastAPI)"}
 
-# GET /product/list?page=N&size=S
+
 @app.get("/product/list", response_model=List[ProductOut], tags=["products"])
 def product_list(
     page: int = Query(1, ge=1),
@@ -98,7 +97,6 @@ def product_list(
     items = db.query(Product).order_by(Product.product_id).offset(offset).limit(size).all()
     return items
 
-# GET /product/{pid}/info
 @app.get("/product/{pid}/info", response_model=ProductOut, tags=["products"])
 def product_info(pid: int, db: Session = Depends(get_db)):
     product = db.get(Product, pid)
@@ -106,7 +104,7 @@ def product_info(pid: int, db: Session = Depends(get_db)):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Product not found")
     return product
 
-# POST /product/add
+
 @app.post("/product/add", response_model=ProductOut, status_code=status.HTTP_201_CREATED, tags=["products"])
 def product_add(payload: ProductCreate, db: Session = Depends(get_db)):
     prod = Product(
@@ -129,7 +127,7 @@ def product_add(payload: ProductCreate, db: Session = Depends(get_db)):
     db.refresh(prod)
     return prod
 
-# PUT /product/{pid}/update
+
 @app.put("/product/{pid}/update", response_model=ProductOut, tags=["products"])
 def product_update(pid: int, payload: ProductUpdate, db: Session = Depends(get_db)):
     prod = db.get(Product, pid)
@@ -138,7 +136,7 @@ def product_update(pid: int, payload: ProductUpdate, db: Session = Depends(get_d
 
     for field, value in payload.model_dump(exclude_unset=True).items():
         if field == "product_image" and value is not None:
-            value = str(value)  # store as string in DB
+            value = str(value)  
         setattr(prod, field, value)
 
     prod.updated_date = datetime.utcnow()
@@ -151,5 +149,5 @@ def product_update(pid: int, payload: ProductUpdate, db: Session = Depends(get_d
     db.refresh(prod)
     return prod
 
-# Create the table if it doesn't exist (safe no-op if already there)
+
 Base.metadata.create_all(bind=engine)
